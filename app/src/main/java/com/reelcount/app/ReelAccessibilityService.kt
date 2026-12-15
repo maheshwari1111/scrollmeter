@@ -15,6 +15,11 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 
+/**
+ * Privacy design: the service config limits events to Instagram and YouTube only
+ * (android:packageNames), and this code never reads any other app's screen.
+ * When no Instagram/YouTube event arrives for a few seconds, overlays are removed.
+ */
 class ReelAccessibilityService : AccessibilityService() {
 
     private companion object {
@@ -24,7 +29,8 @@ class ReelAccessibilityService : AccessibilityService() {
         const val IG_CONTAINER = "$IG:id/clips_video_container"
         const val YT_RECYCLER = "$YT:id/reel_recycler"
         const val YT_CONTENT = "$YT:id/reel_player_page_content"
-        const val LEAVE_DELAY_MS = 1200L
+        const val LEAVE_DELAY_MS = 1200L   // left the reels page inside the app
+        const val IDLE_TIMEOUT_MS = 3000L  // no events from Instagram/YouTube at all
         const val BONUS_REELS = 5
         const val BONUS_WAIT_SECONDS = 10L
     }
@@ -36,7 +42,8 @@ class ReelAccessibilityService : AccessibilityService() {
     private var lastKey: String? = null
     private var inReels = false
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val leaveRunnable = Runnable { leaveReels() }
+    private val leaveRunnable = Runnable { leaveReels(resetKey = true) }
+    private val idleRunnable = Runnable { leaveReels(resetKey = false) }
 
     override fun onServiceConnected() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
@@ -52,17 +59,8 @@ class ReelAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         val pkg = event.packageName?.toString() ?: return
-
-        if (pkg != IG && pkg != YT) {
-            // Switched to another app (system UI and keyboards float over reels, so ignore them).
-            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-                pkg != "com.android.systemui" && !pkg.contains("inputmethod") &&
-                pkg != packageName
-            ) {
-                scheduleLeave()
-            }
-            return
-        }
+        // Safety net: never look at anything except Instagram and YouTube.
+        if (pkg != IG && pkg != YT) return
 
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != pkg) return
@@ -77,6 +75,8 @@ class ReelAccessibilityService : AccessibilityService() {
         }
 
         handler.removeCallbacks(leaveRunnable)
+        handler.removeCallbacks(idleRunnable)
+        handler.postDelayed(idleRunnable, IDLE_TIMEOUT_MS)
         inReels = true
 
         val key = if (pkg == IG) instagramKey(root) else youtubeKey(root)
@@ -124,12 +124,14 @@ class ReelAccessibilityService : AccessibilityService() {
     private fun scheduleLeave() {
         if (!inReels) return
         handler.removeCallbacks(leaveRunnable)
+        handler.removeCallbacks(idleRunnable)
         handler.postDelayed(leaveRunnable, LEAVE_DELAY_MS)
     }
 
-    private fun leaveReels() {
+    /** resetKey = true when the reels page was really left, so coming back counts the reel again. */
+    private fun leaveReels(resetKey: Boolean) {
         inReels = false
-        lastKey = null
+        if (resetKey) lastKey = null
         removeOverlays()
     }
 
