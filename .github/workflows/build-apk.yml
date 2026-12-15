@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -19,7 +22,16 @@ jobs:
         with:
           gradle-version: 8.7
       - run: gradle assembleDebug --no-daemon
+      - name: Name the APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk Scrollmeter.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Scrollmeter-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: Scrollmeter.apk
+      - name: Publish as a release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.0
+          name: Scrollmeter v2.0
+          body: Debug APK. Download Scrollmeter.apk below and install it.
+          files: Scrollmeter.apk
