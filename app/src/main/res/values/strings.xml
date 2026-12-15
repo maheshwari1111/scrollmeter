@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Scrollmeter</string>
+    <string name="service_desc">Counts Instagram Reels and YouTube Shorts as you scroll. Everything stays on your phone.</string>
+</resources>
